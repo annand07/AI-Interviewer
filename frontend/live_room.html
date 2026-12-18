@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live interview</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap');
+:root{--navy:#1B1F3B;--indigo:#3D4ED8;--violet:#6c7cff;--green:#20b98d;--amber:#e5a50a;--rose:#e5484d;
+  --line:#dde1f0;--soft:#EEF0FB;--mute:#c5caea;--c:#59608a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--navy);background:transparent}
+button{font:600 14px Manrope,system-ui,sans-serif;border:0;border-radius:99px;padding:10px 18px;cursor:pointer;
+  background:rgba(255,255,255,.14);color:#fff;transition:background .2s}
+button:hover:not(:disabled){background:rgba(255,255,255,.24)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+button.primary{background:var(--indigo)}button.primary:hover:not(:disabled){background:#4d5df0}
+button.warn{background:rgba(229,72,77,.9)}
+
+#app{height:100%;display:flex;flex-direction:column;gap:12px;min-height:0}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px}
+.brand i{width:9px;height:9px;border-radius:50%;background:var(--c);display:inline-block}
+#app[data-live=true] .brand i{background:var(--rose);animation:blink 1.4s infinite}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{font-size:12px;font-weight:600;padding:5px 11px;border-radius:99px;background:var(--soft);color:var(--navy)}
+.pill.ok{background:#d9f5ec;color:#0b6b52}.pill.bad{background:#fde3e3;color:#a02024}.pill.mid{background:#fdf0cf;color:#7a5600}
+
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(280px,5fr) minmax(300px,7fr);gap:14px}
+@media(max-width:640px){main{grid-template-columns:1fr;grid-auto-rows:minmax(420px,auto);overflow:auto}}
+
+/* ---------- left: the interviewer ---------- */
+.stage{background:linear-gradient(165deg,#1B1F3B,#2a3070);color:#fff;border-radius:20px;padding:18px 20px;
+  display:flex;flex-direction:column;align-items:center;gap:10px;min-height:0;overflow:auto}
+.avatar{position:relative;width:96px;height:96px;margin:30px 0 6px;flex:none}
+.avatar .core{position:absolute;inset:0;border-radius:50%;background:var(--c);display:grid;place-items:center;
+  font-weight:800;font-size:34px;transition:background .3s,transform .08s linear;z-index:2}
+.avatar .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--c);opacity:0;z-index:1}
+#app[data-state=ai] .ring,#app[data-state=interrupt] .ring{animation:ring 1.8s infinite}
+#app[data-state=ai] .ring:nth-child(2),#app[data-state=interrupt] .ring:nth-child(2){animation-delay:.6s}
+#app[data-state=ai] .ring:nth-child(3),#app[data-state=interrupt] .ring:nth-child(3){animation-delay:1.2s}
+#app[data-state=thinking] .core{animation:think 1.2s infinite}
+.name{font-weight:800;font-size:17px;text-align:center}
+.name small{display:block;font-weight:600;font-size:12px;color:var(--mute)}
+#status{font-size:14px;line-height:1.4;text-align:center;min-height:40px;max-width:340px;padding:6px 12px;border-radius:12px;
+  background:rgba(255,255,255,.08)}
+#wave{display:flex;align-items:center;justify-content:center;gap:3px;height:48px;width:100%;flex:none}
+#wave b{display:block;width:4px;height:6px;border-radius:3px;background:var(--c);transition:background .3s}
+.qcard{width:100%;background:rgba(255,255,255,.08);border-radius:14px;padding:12px 14px;flex:1;min-height:90px;overflow:auto}
+.qlabel{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:6px}
+#q{font-size:16px;line-height:1.5;margin:0}
+.steps{display:flex;gap:5px;width:100%;flex:none}
+.steps i{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}
+.steps i.done{background:var(--green)}.steps i.cur{background:var(--violet)}
+.controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;flex:none}
+.hint{font-size:12px;color:var(--mute);text-align:center;flex:none}
+
+/* per-state colours */
+#app[data-state=ai]{--c:#6c7cff}
+#app[data-state=interrupt]{--c:#e5a50a}
+#app[data-state=user]{--c:#20b98d}
+#app[data-state=turn]{--c:#20b98d}
+#app[data-state=thinking]{--c:#e5a50a}
+#app[data-state=done]{--c:#20b98d}
+#app[data-state=muted]{--c:#e5484d}
+
+/* ---------- right: live conversation ---------- */
+.talk{background:#fff;border:1px solid var(--line);border-radius:20px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.thead{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);
+  font-weight:800;font-size:14px}
+.livetag{font-size:11px;font-weight:800;color:var(--rose);letter-spacing:.06em}
+#log{flex:1;min-height:0;overflow:auto;padding:14px 14px 18px;display:flex;flex-direction:column;gap:12px}
+.empty{margin:auto;color:#7a80a8;font-size:14px;text-align:center;max-width:280px;line-height:1.5}
+.row{display:flex;flex-direction:column;max-width:88%;gap:3px}
+.row.ai{align-self:flex-start}.row.me{align-self:flex-end;align-items:flex-end}
+.who{font-size:11px;font-weight:800;letter-spacing:.04em;color:#6a7099}
+.bub{padding:10px 14px;border-radius:16px;font-size:15px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.ai .bub{background:var(--soft);border-top-left-radius:4px}
+.me .bub{background:var(--indigo);color:#fff;border-top-right-radius:4px}
+.bub.live .txt::after{content:"";display:inline-block;width:7px;height:1em;margin-left:3px;vertical-align:-2px;
+  background:currentColor;opacity:.6;animation:blink 1s infinite}
+.bub.typing .txt::before{content:"•••";letter-spacing:3px;animation:blink 1s infinite}
+.cut{font-size:11px;color:#a06a00;font-weight:600}
+
+/* ---------- overlay ---------- */
+#overlay{position:absolute;inset:0;background:rgba(27,31,59,.78);display:grid;place-items:center;border-radius:20px;z-index:10;padding:20px}
+#overlay[hidden]{display:none}
+.box{background:#fff;border-radius:18px;padding:22px 24px;max-width:380px;text-align:center}
+.box p{margin:0 0 14px;line-height:1.5;font-size:15px}
+.box button{background:var(--indigo)}
+.spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--indigo);border-radius:50%;margin:0 auto 12px;animation:spin .9s linear infinite}
+
+@keyframes ring{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+@keyframes think{0%,100%{transform:scale(1)}50%{transform:scale(.92)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div id="app" data-state="connecting" data-live="false" style="position:relative">
+  <header>
+    <div class="brand"><i></i><span>Live interview</span></div>
+    <div class="pills">
+      <span class="pill" id="conn">connecting</span>
+      <span class="pill" id="mic">mic off</span>
+      <span class="pill" id="prog">Question -</span>
+      <span class="pill" id="timer">00:00</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Interviewer">
+      <div class="avatar" aria-hidden="true">
+        <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+        <div class="core" id="initial">AI</div>
+      </div>
+      <div class="name"><span id="ivname">Your interviewer</span><small>AI interviewer</small></div>
+      <div id="status" role="status" aria-live="polite">Connecting to your interviewer...</div>
+      <div id="wave" aria-hidden="true"></div>
+      <div class="qcard">
+        <div class="qlabel" id="qlabel">Current question</div>
+        <p id="q">Your first question will appear here.</p>
+      </div>
+      <div class="steps" id="steps" aria-hidden="true"></div>
+      <div class="controls">
+        <button id="mute" disabled>Mute</button>
+        <button id="leave" disabled>Leave</button>
+      </div>
+      <div class="hint">Speak naturally. Interrupt any time. Say "repeat" to hear a question again.</div>
+    </section>
+
+    <section class="talk" aria-label="Live conversation">
+      <div class="thead"><span>Live conversation</span><span class="livetag" id="liveTag" hidden>&#9679; LIVE</span></div>
+      <div id="log" role="log" aria-live="polite" aria-label="Interview transcript">
+        <div class="empty" id="empty">Everything the interviewer says, and everything you say, will appear here as it happens.</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="overlay"><div class="box"><div class="spin" id="spin"></div><p id="omsg">Connecting...</p>
+    <button id="obtn" hidden>Try again</button></div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.umd.js"></script>
+<script>
+const C = __CFG__, L = window.LivekitClient, $ = id => document.getElementById(id);
+const S = {phase:'', agentState:'', agentHere:false, userSpeaking:false, userSpokeAt:0, muted:false,
+           question:'', progress:'', voiceStart:0, interviewer:'', candidate:'', connected:false, left:false, ended:false};
+let room = null, ctx = null, tries = 0, startedAt = 0, probes = {ai:null, me:null};
+
+/* ================= state -> screen ================= */
+function derive(){
+  if(S.phase === 'completed') return 'done';
+  if(S.left) return 'left';
+  if(!S.connected) return 'connecting';
+  if(!S.agentHere || !S.phase) return 'waiting';
+  if(S.userSpeaking && S.agentState === 'speaking' && S.phase !== 'intro') return 'interrupt';
+  if(S.userSpeaking && S.phase !== 'intro') return 'user';
+  if(S.phase === 'evaluating' || S.agentState === 'thinking') return 'thinking';
+  if(S.agentState === 'speaking' || S.phase === 'intro') return 'ai';
+  if(S.muted) return 'muted';
+  return 'turn';
+}
+// "Your turn" must hold for a moment, so the gap between greeting and first question does not flash it
+let shown = 'connecting', turnSince = 0, turnTimer = null;
+function stable(st){
+  if(st !== 'turn'){ turnSince = 0; clearTimeout(turnTimer); return st; }
+  if(!turnSince){ turnSince = Date.now(); turnTimer = setTimeout(render, 850); }
+  return Date.now() - turnSince >= 800 ? 'turn' : shown;
+}
+const iv = () => S.interviewer || 'Your interviewer';
+const TEXT = {
+  connecting: () => 'Connecting to your interviewer...',
+  waiting:    () => S.agentHere ? iv() + ' is getting ready...' : 'Waiting for ' + iv() + ' to join...',
+  ai:         () => iv() + ' is speaking. You can interrupt any time.',
+  interrupt:  () => 'You took the floor. Go ahead, ' + iv() + ' is listening.',
+  user:       () => 'Listening to you...',
+  thinking:   () => iv() + ' is reviewing your answer...',
+  turn:       () => 'Your turn. Speak whenever you are ready.',
+  muted:      () => 'Your microphone is muted. Unmute to answer.',
+  done:       () => 'Interview complete. Your report is loading below.',
+  left:       () => 'You left the interview. Press Rejoin to continue where you stopped.'
+};
+function render(){
+  const st = stable(derive()), app = $('app');
+  shown = st;
+  app.dataset.state = st;
+  app.dataset.live = String(S.connected && st !== 'done' && st !== 'left');
+  $('status').textContent = TEXT[st]();
+  $('liveTag').hidden = app.dataset.live !== 'true';
+  $('ivname').textContent = iv();
+  $('initial').textContent = S.interviewer ? S.interviewer[0].toUpperCase() : 'AI';
+  document.querySelectorAll('.who.ai').forEach(e => e.textContent = iv());
+  const m = /^(\d+)\/(\d+)$/.exec(S.progress || '');
+  if(m){
+    const n = +m[1], total = +m[2], done = S.phase === 'completed';
+    $('prog').textContent = done ? 'All ' + total + ' done' : 'Question ' + n + ' of ' + total;
+    $('qlabel').textContent = done ? 'Finished' : 'Question ' + n + ' of ' + total;
+    const steps = $('steps');
+    if(steps.children.length !== total) steps.replaceChildren(...Array.from({length:total}, () => document.createElement('i')));
+    [...steps.children].forEach((e, i) => e.className = done || i < n - 1 ? 'done' : i === n - 1 ? 'cur' : '');
+  }
+  $('q').textContent = S.phase === 'completed' ? 'Thank you. Your interview is complete.'
+    : S.phase === 'intro' ? 'The interviewer is introducing the interview...'
+    : S.question || 'Your first question will appear here.';
+  $('mute').textContent = S.muted ? 'Unmute' : 'Mute';
+  $('mute').disabled = !S.connected;
+  $('leave').disabled = !S.connected && !S.left;
+  $('leave').textContent = S.left ? 'Rejoin' : 'Leave';
+  $('leave').className = S.left ? 'primary' : '';
+  const mic = $('mic');
+  mic.textContent = !S.connected ? 'mic off' : S.muted ? 'muted' : 'mic on';
+  mic.className = 'pill ' + (S.connected && !S.muted ? 'ok' : S.muted ? 'bad' : '');
+}
+
+/* ================= live conversation ================= */
+const log = $('log');
+const segs = {};            // transcript segment id -> bubble
+let pending = null, pendingTimer = null, speakTimer = null;
+
+function stick(fn){
+  const near = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+  fn();
+  if(near) log.scrollTop = log.scrollHeight;
+}
+function bubble(kind){
+  $('empty')?.remove();
+  const row = document.createElement('div'), who = document.createElement('div'), b = document.createElement('div'),
+        t = document.createElement('span');
+  row.className = 'row ' + kind;
+  who.className = 'who' + (kind === 'ai' ? ' ai' : '');
+  who.textContent = kind === 'ai' ? iv() : 'You';
+  b.className = 'bub'; t.className = 'txt'; b.append(t); row.append(who, b);
+  stick(() => log.append(row));
+  return {row, b, t, kind,
+    set(text){ stick(() => { t.textContent = text; }); },
+    state(live, typing){ b.classList.toggle('live', !!live); b.classList.toggle('typing', !!typing); }};
+}
+function dropPending(){ clearTimeout(pendingTimer); if(pending){ pending.row.remove(); pending = null; } }
+
+async function onTranscript(reader, info){
+  const id = (reader.info.attributes || {})['lk.segment_id'] || reader.info.id;
+  const mine = info.identity === room.localParticipant.identity;
+  let seg = segs[id];
+  if(!seg){
+    if(mine && pending){ seg = pending; pending = null; clearTimeout(pendingTimer); }
+    else seg = bubble(mine ? 'me' : 'ai');
+    seg.startedAt = Date.now(); seg.intro = S.phase === 'intro';
+    segs[id] = seg;
+  }
+  seg.state(true, false);
+  let text = '';
+  try{
+    for await (const chunk of reader){ text += chunk; seg.set(mine ? text : text.replace(/^\s+/, '')); }
+  }catch(e){ /* stream cut: keep what arrived */ }
+  text = text.trim();
+  seg.state(false, false);
+  if(!text){ seg.row.remove(); delete segs[id]; return; }
+  seg.set(text);
+  if(!mine && !seg.intro){
+    // Interrupted = your voice began while this sentence was still being spoken (local mic, heard first)
+    // and the server confirmed you were speaking. Decided a moment later, once that signal has arrived.
+    const endedAt = Date.now();
+    setTimeout(() => {
+      if(S.voiceStart > seg.startedAt && S.voiceStart < endedAt && S.userSpokeAt >= S.voiceStart){
+        const cut = document.createElement('span');
+        cut.className = 'cut'; cut.textContent = 'Interrupted by you';
+        stick(() => seg.row.append(cut));
+      }
+    }, 2500);
+  }
+}
+function speaking(list){
+  const me = list.includes(room.localParticipant), was = S.userSpeaking;
+  S.userSpeaking = me;
+  if(me){ S.userSpokeAt = Date.now(); }
+  if(me && !was){
+    clearTimeout(speakTimer);
+    // show a "typing" bubble only if the speech lasts a moment: avoids ghost bubbles from clicks and coughs
+    speakTimer = setTimeout(() => {
+      if(S.userSpeaking && !pending && S.phase !== 'intro'){ pending = bubble('me'); pending.state(false, true); }
+    }, 450);
+  }
+  if(!me && was){
+    clearTimeout(speakTimer);
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(dropPending, 20000);   // nothing transcribed: it was noise
+  }
+  render();
+}
+
+/* ================= audio levels (real signal drives the wave and avatar) ================= */
+const wave = $('wave');
+for(let i = 0; i < 30; i++) wave.append(document.createElement('b'));
+const bars = [...wave.children];
+function makeProbe(track){
+  try{
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const an = ctx.createAnalyser(); an.fftSize = 512;
+    ctx.createMediaStreamSource(new MediaStream([track])).connect(an);   // analysis only: not routed to the speakers
+    const buf = new Uint8Array(an.fftSize);
+    return () => { an.getByteTimeDomainData(buf); let s = 0; for(const v of buf){ const x = (v - 128) / 128; s += x * x; } return Math.min(1, Math.sqrt(s / buf.length) * 5); };
+  }catch(e){ return null; }
+}
+let smooth = 0, micOn = false, quietSince = 0;
+function frame(t){
+  const st = $('app').dataset.state;
+  const speakingNow = st === 'ai' || st === 'interrupt';
+  let raw = 0;
+  if(speakingNow && probes.ai) raw = probes.ai();
+  else if((st === 'user' || st === 'interrupt') && probes.me) raw = probes.me();
+  else if(st === 'turn' && probes.me) raw = probes.me() * 0.6;
+  if(probes.me && !S.muted){
+    const v = probes.me();
+    if(v > 0.12 && !micOn){ micOn = true; S.voiceStart = Date.now(); quietSince = 0; }
+    else if(micOn){ if(v < 0.05){ quietSince = quietSince || Date.now(); if(Date.now() - quietSince > 600) micOn = false; } else quietSince = 0; }
+  }
+  smooth += (raw - smooth) * 0.35;
+  bars.forEach((b, i) => {
+    const wob = 0.35 + 0.65 * Math.abs(Math.sin(t / 170 + i * 0.75));
+    b.style.height = (6 + smooth * 40 * wob) + 'px';
+  });
+  $('initial').style.transform = speakingNow ? 'scale(' + (1 + smooth * 0.12).toFixed(3) + ')' : '';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+setInterval(() => {
+  if(!startedAt || S.phase === 'completed') return;
+  const s = Math.floor((Date.now() - startedAt) / 1000);
+  $('timer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}, 1000);
+
+/* ================= LiveKit connection ================= */
+function readAgent(p){
+  const a = (p && p.attributes) || {};
+  S.agentHere = true;
+  S.agentState = a['lk.agent.state'] || S.agentState;
+  if(a.phase){ S.phase = a.phase; S.progress = a.progress || S.progress; S.question = a.question !== undefined ? a.question : S.question; }
+  if(a.interviewer) S.interviewer = a.interviewer;
+  if(a.candidate) S.candidate = a.candidate;
+  render();
+}
+function overlay(msg, btn, spin){
+  $('overlay').hidden = !msg; $('omsg').textContent = msg || '';
+  $('obtn').hidden = !btn; if(btn){ $('obtn').textContent = btn; }
+  $('spin').hidden = !spin;
+}
+function setConn(text, cls){ const c = $('conn'); c.textContent = text; c.className = 'pill ' + (cls || 'mid'); }
+
+function build(){
+  if(room){ try{ room.removeAllListeners(); room.disconnect(); }catch(e){} }
+  probes = {ai:null, me:null};
+  room = new L.Room({adaptiveStream:false, dynacast:false,
+    audioCaptureDefaults:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+  window.__room = room;   // handy for debugging in the browser console
+  room
+    .on(L.RoomEvent.TrackSubscribed, (t, pub, p) => {
+      if(t.kind !== 'audio') return;
+      const el = t.attach(); el.style.display = 'none'; document.body.appendChild(el);
+      probes.ai = makeProbe(t.mediaStreamTrack);
+    })
+    .on(L.RoomEvent.ActiveSpeakersChanged, speaking)
+    .on(L.RoomEvent.ParticipantConnected, p => readAgent(p))
+    .on(L.RoomEvent.ParticipantAttributesChanged, (_, p) => { if(p !== room.localParticipant) readAgent(p); })
+    .on(L.RoomEvent.ParticipantDisconnected, () => { S.agentHere = room.remoteParticipants.size > 0; render(); })
+    .on(L.RoomEvent.AudioPlaybackStatusChanged, ok => {
+      if(!ok && S.connected) overlay('Tap below to let the interviewer\'s voice play.', 'Enable voice', false);
+      else if(ok) overlay('');
+    })
+    .on(L.RoomEvent.Reconnecting, () => setConn('reconnecting', 'mid'))
+    .on(L.RoomEvent.Reconnected, () => { setConn('connected', 'ok'); room.remoteParticipants.forEach(readAgent); })
+    .on(L.RoomEvent.Disconnected, () => {
+      S.connected = false; S.agentHere = false;
+      if(S.left || S.phase === 'completed') { render(); return; }
+      setConn('connection lost', 'bad'); render();
+      if(tries < 5){ tries++; setTimeout(() => connect(true), 2000); }
+      else overlay('The connection was lost. Check your internet and try again.', 'Reconnect', false);
+    })
+    .registerTextStreamHandler('lk.transcription', onTranscript);
+}
+
+async function connect(isRetry){
+  S.left = false; S.ended = false; render();
+  overlay(isRetry ? 'Reconnecting...' : 'Connecting to your interviewer...', null, true);
+  setConn('connecting', 'mid');
+  try{
+    // Ask for the microphone FIRST, so the introduction never starts while a permission box is open.
+    const probe = await navigator.mediaDevices.getUserMedia({audio:true});
+    probe.getTracks().forEach(t => t.stop());
+    build();
+    await room.connect(C.server_url, C.participant_token);
+    S.connected = true; startedAt = startedAt || Date.now(); tries = 0;
+    setConn('connected', 'ok');
+    await room.localParticipant.setMicrophoneEnabled(true);
+    S.muted = false;
+    const pub = room.localParticipant.getTrackPublication(L.Track.Source.Microphone);
+    if(pub && pub.track) probes.me = makeProbe(pub.track.mediaStreamTrack);
+    if(ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    await room.startAudio().catch(() => {});
+    overlay(room.canPlaybackAudio ? '' : 'Tap below to let the interviewer\'s voice play.', !room.canPlaybackAudio && 'Enable voice', false);
+    room.remoteParticipants.forEach(readAgent);
+    render();
+  }catch(e){
+    try{ if(room){ room.removeAllListeners(); await room.disconnect(); } }catch(_){}
+    S.connected = false; render();
+    const denied = e && (e.name === 'NotAllowedError' || /denied|permission/i.test(e.message || ''));
+    setConn(denied ? 'microphone blocked' : 'error', 'bad');
+    overlay(denied ? 'Microphone access was blocked. Allow the microphone in your browser (lock icon in the address bar), then try again.'
+                   : 'Could not connect: ' + (e && e.message ? e.message : e), 'Try again', false);
+  }
+}
+
+$('obtn').onclick = async () => {
+  if($('omsg').textContent.startsWith('Tap below')){
+    if(ctx) ctx.resume().catch(() => {});
+    try{ await room.startAudio(); overlay(''); }catch(e){}
+  } else { tries = 0; connect(false); }
+};
+$('mute').onclick = async () => {
+  S.muted = !S.muted;
+  await room.localParticipant.setMicrophoneEnabled(!S.muted);
+  render();
+};
+let leaveArmed = null;
+$('leave').onclick = async () => {
+  if(S.left){ connect(false); return; }
+  if(!leaveArmed){   // two clicks: no browser dialog needed
+    $('leave').textContent = 'Click again to leave';
+    leaveArmed = setTimeout(() => { leaveArmed = null; render(); }, 3000);
+    return;
+  }
+  clearTimeout(leaveArmed); leaveArmed = null;
+  S.left = true; render();
+  await room.disconnect();
+  setConn('left', 'mid'); render();
+};
+
+render();
+connect(false);   // starts by itself: the interviewer greets you as soon as you are in
+</script>
+</body>
+</html>

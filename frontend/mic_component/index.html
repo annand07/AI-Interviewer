@@ -1,0 +1,233 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body {
+            margin: 0;
+            padding: 12px;
+            background: transparent;
+            color: #f1f5f9;
+            font-family: Arial, sans-serif;
+        }
+
+        button {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 9px;
+            padding: 12px 20px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #status {
+            margin-top: 12px;
+            color: #a5b4fc;
+            font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+    <button id="start">🎤 Start Answer</button>
+    <div id="status">Microphone is ready</div>
+
+    <script>
+        const startButton = document.getElementById("start");
+        const statusText = document.getElementById("status");
+
+        let recorder = null;
+        let stream = null;
+        let audioContext = null;
+        let analyser = null;
+        let silenceTimer = null;
+        let maxTimer = null;
+        let chunks = [];
+        let recording = false;
+        let silenceStarted = null;
+
+        let silenceSeconds = 2;
+        let maxSeconds = 90;
+
+        function sendValue(value) {
+            window.parent.postMessage({
+                isStreamlitMessage: true,
+                type: "streamlit:setComponentValue",
+                value: value,
+                dataType: "json"
+            }, "*");
+        }
+
+        function setHeight() {
+            window.parent.postMessage({
+                isStreamlitMessage: true,
+                type: "streamlit:setFrameHeight",
+                height: 100
+            }, "*");
+        }
+
+        async function startRecording() {
+            try {
+                chunks = [];
+                silenceStarted = null;
+
+                stream = await navigator.mediaDevices.getUserMedia({
+                    audio: true
+                });
+
+                recorder = new MediaRecorder(stream);
+
+                recorder.ondataavailable = event => {
+                    if (event.data.size > 0) {
+                        chunks.push(event.data);
+                    }
+                };
+
+                recorder.onstop = async () => {
+                    clearInterval(silenceTimer);
+                    clearTimeout(maxTimer);
+
+                    if (audioContext) {
+                        await audioContext.close();
+                        audioContext = null;
+                    }
+
+                    stream.getTracks().forEach(track => track.stop());
+
+                    const blob = new Blob(chunks, {
+                        type: recorder.mimeType || "audio/webm"
+                    });
+
+                    const reader = new FileReader();
+
+                    reader.onloadend = () => {
+                        const base64 = reader.result.split(",")[1];
+
+                        statusText.textContent = "Answer recorded successfully";
+
+                        sendValue({
+                            status: "completed",
+                            audio_base64: base64,
+                            mime_type: blob.type,
+                            size: blob.size
+                        });
+                    };
+
+                    reader.readAsDataURL(blob);
+                    startButton.disabled = false;
+                };
+
+                recorder.start();
+                recording = true;
+
+                audioContext = new AudioContext();
+                const source = audioContext.createMediaStreamSource(stream);
+
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 2048;
+
+                source.connect(analyser);
+
+                const data = new Uint8Array(analyser.fftSize);
+
+                statusText.textContent = "🔴 Listening... Speak now";
+                startButton.textContent = "🔴 Recording...";
+                startButton.disabled = true;
+
+                const silenceLimit = silenceSeconds * 1000;
+                const startedAt = Date.now();
+
+                silenceTimer = setInterval(() => {
+                    if (!recording) return;
+
+                    analyser.getByteTimeDomainData(data);
+
+                    let sum = 0;
+
+                    for (let i = 0; i < data.length; i++) {
+                        const normalized = (data[i] - 128) / 128;
+                        sum += normalized * normalized;
+                    }
+
+                    const volume = Math.sqrt(sum / data.length);
+
+                    if (Date.now() - startedAt < 1200) {
+                        return;
+                    }
+
+                    if (volume < 0.015) {
+                        if (!silenceStarted) {
+                            silenceStarted = Date.now();
+                        }
+
+                        const silentFor = Date.now() - silenceStarted;
+
+                        statusText.textContent =
+                            "Silence detected: " +
+                            Math.floor(silentFor / 1000) + "s";
+                        
+                        if (silentFor >= silenceLimit) {
+                            stopRecording();
+                        }
+                    } else {
+                        silenceStarted = null;
+                        statusText.textContent = "🔴 Listening... Speak now";
+                    }
+                }, 200);
+
+                maxTimer = setTimeout(() => {
+                    stopRecording();
+                }, maxSeconds * 1000);
+
+            } catch (error) {
+                statusText.textContent =
+                    "Microphone error: " + error.message;
+
+                startButton.disabled = false;
+
+                sendValue({
+                    status: "error",
+                    message: error.message
+                });
+            }
+        }
+
+        function stopRecording() {
+            if (!recording || !recorder) return;
+
+            recording = false;
+            statusText.textContent = "Processing your answer...";
+
+            if (recorder.state !== "inactive") {
+                recorder.stop();
+            }
+        }
+
+        startButton.addEventListener("click", startRecording);
+
+        window.addEventListener("message", event => {
+            if (event.data.type !== "streamlit:render") return;
+
+            const args = event.data.args || {};
+
+            silenceSeconds = Number(args.silence_seconds || 2);
+            maxSeconds = Number(args.max_record_seconds || 90);
+        });
+
+        window.parent.postMessage({
+            isStreamlitMessage: true,
+            type: "streamlit:componentReady",
+            apiVersion: 1
+        }, "*");
+
+        setHeight();
+    </script>
+</body>
+</html>
