@@ -223,7 +223,7 @@ For additional testing information, see [TESTING_REPORT.md](TESTING_REPORT.md).
 
 ## 👨‍💻 Author
 
-**Anand Kumar**
+**Anand**
 
 Interested in Generative AI, Agentic AI, LLM Applications, RAG Systems, and AI-powered voice agents.
 
